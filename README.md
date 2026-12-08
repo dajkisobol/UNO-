@@ -28,7 +28,7 @@ Otevři http://localhost:3001. Server poskytuje webovou aplikaci na `/`, health 
 - `{ "type": "join", "code": "ABC123", "name": "Jméno" }`
 - `{ "type": "start" }`
 - `{ "type": "play", "cardId": "…", "color": "red" }`
-- `{ "type": "draw" }`, `{ "type": "pass" }`, `{ "type": "uno" }`
+- `{ "type": "draw" }`, `{ "type": "pass" }`, `{ "type": "uno" }`, `{ "type": "catch" }`
 - `{ "type": "challenge" }` nebo `{ "type": "accept" }`
 
 Server nikdy neposílá hráči karty ostatních hráčů. Klient posílá pouze požadovanou akci; server ověřuje, zda je legální.
@@ -47,6 +47,6 @@ GitHub Pages umí hostovat pouze statický klient. Samotné GitHub Pages multipl
 
 ## Pravidla
 
-Výchozí režim je klasické UNO: balíček 108 karet, 7 karet na hráče, bez skládání +2/+4. Wild Draw Four lze napadnout. Pravidla jsou zamýšlena podle oficiálního návodu Mattelu pro balíček W2085; edice a případné odlišnosti je potřeba uvést v nastavení.
+Výchozí režim je klasické UNO: balíček 108 karet, 7 karet na hráče, bez skládání +2/+4. Wild Draw Four lze napadnout. Hráč s jednou kartou může zahlásit UNO; ostatní ho mohou před začátkem následujícího tahu chytit a přinutit dobrat dvě karty. Pravidla jsou zamýšlena podle oficiálního návodu Mattelu pro balíček W2085; edice a případné odlišnosti je potřeba uvést v nastavení.
 
 Oficiální návod: https://service.mattel.com/instruction_sheets/W2085-UNO.pdf
