@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState } from "./game.js";
+import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState, acceptWild4, challengeWild4 } from "./game.js";
 
 function fixture() {
   const game = startGame([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
@@ -54,4 +54,28 @@ test("public state never reveals another player's hand", () => {
   const view = publicState(game, "a");
   assert.ok(Array.isArray(view.players[0].hand));
   assert.equal(view.players[1].hand, undefined);
+});
+
+
+test("accepting a final Wild Draw Four skips the target and ends the round", () => {
+  const game = fixture();
+  game.players[0].hand = [{ id: "last-wild4", color: "wild", value: "wild4" }];
+  game.players[1].hand = [{ id: "blue1", color: "blue", value: "1" }];
+  playCard(game, "a", "last-wild4", "green");
+  assert.equal(game.phase, "challenge");
+  acceptWild4(game, "b");
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winnerId, "a");
+  assert.equal(game.players[1].hand.length, 5);
+});
+
+test("a failed challenge to a final Wild Draw Four ends the round", () => {
+  const game = fixture();
+  game.players[0].hand = [{ id: "last-wild4", color: "wild", value: "wild4" }];
+  game.players[1].hand = [{ id: "blue1", color: "blue", value: "1" }];
+  playCard(game, "a", "last-wild4", "green");
+  challengeWild4(game, "b");
+  assert.equal(game.phase, "finished");
+  assert.equal(game.winnerId, "a");
+  assert.equal(game.players[1].hand.length, 7);
 });
