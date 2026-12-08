@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState, acceptWild4, challengeWild4 } from "./game.js";
+import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState, acceptWild4, challengeWild4, callUno, catchUno } from "./game.js";
 
 function fixture() {
   const game = startGame([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
@@ -79,4 +79,31 @@ test("a failed challenge to a final Wild Draw Four ends the round", () => {
   assert.equal(game.phase, "finished");
   assert.equal(game.winnerId, "a");
   assert.equal(game.players[1].hand.length, 7);
+});
+
+
+test("a player can call UNO during the response window", () => {
+  const game = fixture();
+  game.players[0].hand = [
+    { id: "red6", color: "red", value: "6" },
+    { id: "blue5", color: "blue", value: "5" }
+  ];
+  playCard(game, "a", "red6");
+  assert.deepEqual(game.unoWindow, { playerId: "a", catchBeforePlayerId: "b" });
+  callUno(game, "a");
+  assert.equal(game.players[0].saidUno, true);
+  assert.equal(game.unoWindow, null);
+});
+
+test("another player can catch a missed UNO and make the player draw two", () => {
+  const game = fixture();
+  game.players[0].hand = [
+    { id: "red6", color: "red", value: "6" },
+    { id: "blue5", color: "blue", value: "5" }
+  ];
+  playCard(game, "a", "red6");
+  catchUno(game, "b");
+  assert.equal(game.players[0].hand.length, 3);
+  assert.equal(game.unoWindow, null);
+  assert.equal(game.players[0].saidUno, false);
 });
