@@ -59,6 +59,7 @@ test("public state never reveals another player's hand", () => {
 
 test("accepting a final Wild Draw Four skips the target and ends the round", () => {
   const game = fixture();
+  game.drawPile = Array.from({ length: 10 }, (_, i) => ({ id: "draw-" + i, color: "green", value: "1" }));
   game.players[0].hand = [{ id: "last-wild4", color: "wild", value: "wild4" }];
   game.players[1].hand = [{ id: "blue1", color: "blue", value: "1" }];
   playCard(game, "a", "last-wild4", "green");
