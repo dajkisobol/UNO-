@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import {
   startGame, playCard, drawOne, passAfterDraw, callUno,
-  challengeWild4, acceptWild4, publicState
+  challengeWild4, acceptWild4, catchUno, publicState
 } from "./game.js";
 
 const PORT = Number(process.env.PORT || 3001);
@@ -110,10 +110,15 @@ wss.on("connection", (socket) => {
       }
 
       if (!room.game) throw new Error("Hra ještě nezačala.");
+      if (msg.type !== "catch" && msg.type !== "uno" &&
+          room.game.unoWindow?.catchBeforePlayerId === player.id) {
+        room.game.unoWindow = null;
+      }
       if (msg.type === "play") playCard(room.game, player.id, msg.cardId, msg.color);
       else if (msg.type === "draw") drawOne(room.game, player.id);
       else if (msg.type === "pass") passAfterDraw(room.game, player.id);
       else if (msg.type === "uno") callUno(room.game, player.id);
+      else if (msg.type === "catch") catchUno(room.game, player.id);
       else if (msg.type === "challenge") challengeWild4(room.game, player.id);
       else if (msg.type === "accept") acceptWild4(room.game, player.id);
       else throw new Error("Neznámý typ akce.");
