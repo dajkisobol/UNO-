@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import {
@@ -8,9 +9,27 @@ import {
 
 const PORT = Number(process.env.PORT || 3001);
 const rooms = new Map();
-const server = createServer((req, res) => {
-  res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify({ name: "UNO Card Table", status: "online", rooms: rooms.size }));
+const server = createServer(async (req, res) => {
+  if (req.method !== "GET") {
+    res.writeHead(405, { "content-type": "text/plain; charset=utf-8" });
+    return res.end("Method not allowed");
+  }
+  if (req.url === "/" || req.url === "/index.html") {
+    try {
+      const html = await readFile(new URL("../index.html", import.meta.url));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return res.end(html);
+    } catch {
+      res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+      return res.end("UNO client could not be loaded.");
+    }
+  }
+  if (req.url === "/health") {
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+    return res.end(JSON.stringify({ name: "UNO Card Table", status: "online", rooms: rooms.size }));
+  }
+  res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+  res.end("Not found");
 });
 const wss = new WebSocketServer({ server });
 
