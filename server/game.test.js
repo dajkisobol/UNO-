@@ -4,7 +4,7 @@ import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState, acce
 
 function fixture() {
   const game = startGame([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
-  game.drawPile = [];
+  game.drawPile = Array.from({ length: 10 }, (_, i) => ({ id: "fixture-draw-" + i, color: "yellow", value: String(i % 10) }));
   game.discardPile = [{ id: "top", color: "red", value: "5" }];
   game.activeColor = "red";
   game.turn = 0;
