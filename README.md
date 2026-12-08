@@ -1,26 +1,47 @@
 # UNO — The Card Table
 
-Digitální klasická karetní hra UNO pro jednoho hráče proti třem počítačovým soupeřům.
+Původní projekt je postupně přestavován na vlastní 3D karetní hru s online multiplayerem.
 
-## Spuštění
-- Otevři index.html v prohlížeči, nebo zapni GitHub Pages (Settings → Pages → Source: GitHub Actions).
-- Workflow v .github/workflows/pages.yml nasazuje web automaticky při každém pushi do větve main.
+## Architektura
 
-## Co hra obsahuje
-- Klasický balíček 108 karet, 7 karet pro každého hráče.
-- Hraní podle barvy, čísla nebo symbolu; dobírání jedné karty.
-- Akční karty Stop, Změna směru, +2, Změna barvy a +4.
-- Pravidlo +4 včetně možnosti napadnout nelegální zahrání.
-- Hlásení UNO a trest 2 karty při zapomenutí.
-- Skórování kol až do 500 bodů.
-- Tři CPU soupeře, automatické dobírání a zamíchání odhazovacího balíčku.
-- Responzivní rozhraní s pohledem na stůl a vlastní kartou hráče.
+- `server/game.js` — autoritativní herní pravidla a stav partie
+- `server/index.js` — WebSocket server, místnosti a synchronizace hráčů
+- `server/game.test.js` — automatické testy základních pravidel
+- `index.html` — původní klient; nový 3D klient je další fáze
+
+Server je autoritou pro tahy. Klient neposílá vlastní stav ruky ani skóre; posílá pouze požadovanou akci. Server kontroluje, zda je akce legální, a každému hráči posílá pouze jeho vlastní karty.
+
+## Spuštění multiplayer serveru
+
+Vyžaduje Node.js 20 nebo novější.
+
+```bash
+npm install
+npm start
+```
+
+Server běží standardně na portu 3001. WebSocket klient se připojí na stejný host přes cestu `/`.
+
+Základní zprávy klienta:
+- `{ "type": "create", "name": "Jméno" }`
+- `{ "type": "join", "code": "ABC123", "name": "Jméno" }`
+- `{ "type": "start" }`
+- `{ "type": "play", "cardId": "…", "color": "red" }`
+- `{ "type": "draw" }`, `{ "type": "pass" }`, `{ "type": "uno" }`
+- `{ "type": "challenge" }` nebo `{ "type": "accept" }`
+
+## Testy
+
+```bash
+npm test
+```
 
 ## Pravidla
-Implementace vychází z klasického návodu Mattel. Nejsou zapnutá domácí pravidla jako skládání +2/+4.
 
-- [Oficiální pravidla UNO od Mattel (PDF)](https://service.mattel.com/instruction_sheets/W2085-Eng.pdf)
-- [Oficiální pravidla UNO – Mattel, novější vydání (PDF)](https://service.mattel.com/instruction-sheets/files/JFT29_UNO_DC_%5BEnglish_French_German_Dutch_Italian_Spanish_Portuguese%5D%20%5B7LA%5D.pdf)
+Výchozí režim je klasické UNO: 108 karet, 7 karet na hráče, bez skládání +2/+4. Pravidla vycházejí z oficiálního návodu Mattelu pro balíček W2085. Některá novější vydání UNO používají jiný počet karet a další speciální karty, proto bude přesná edice v nastavení hry výslovně uvedena.
 
-## Poznámka
-Hra je samostatná statická webová aplikace — nepotřebuje účet, databázi ani server.
+Oficiální návod: https://service.mattel.com/instruction_sheets/W2085-UNO.pdf
+
+## Nasazení
+
+GitHub Pages umí hostovat statický klient, nikoli tento Node.js WebSocket server. Pro online multiplayer je nutné server nasadit na hosting podporující dlouho běžící Node.js procesy a WebSockety. Samotné vytvoření místnosti v lokálním serveru ještě neznamená, že je hra dostupná přes internet.
