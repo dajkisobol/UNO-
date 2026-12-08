@@ -67,6 +67,7 @@ export function startGame(players) {
     phase: "playing",
     pendingWild4: null,
     drawnCardId: null,
+    unoWindow: null,
     round: 1
   };
   for (const player of game.players) {
@@ -147,6 +148,9 @@ export function playCard(game, playerId, cardId, chosenColor) {
       illegal: player.hand.some((held) => held.color === previousColor)
     };
     game.phase = "challenge";
+    if (player.hand.length === 1) {
+      game.unoWindow = { playerId, catchBeforePlayerId: game.pendingWild4.targetId };
+    }
     return { type: "wild4", targetId: game.pendingWild4.targetId };
   }
   if (card.value === "draw2") {
@@ -160,6 +164,9 @@ export function playCard(game, playerId, cardId, chosenColor) {
     game.turn = nextIndex(game);
   } else {
     game.turn = nextIndex(game);
+  }
+  if (player.hand.length === 1) {
+    game.unoWindow = { playerId, catchBeforePlayerId: game.players[game.turn]?.id };
   }
   finishIfEmpty(game, player);
   return { type: "played", card };
@@ -185,8 +192,25 @@ export function passAfterDraw(game, playerId) {
 
 export function callUno(game, playerId) {
   const player = game.players.find((item) => item.id === playerId);
-  if (!player || player.hand.length !== 1) throw new Error("UNO můžeš zahlásit jen s jednou kartou.");
+  if (!player || player.hand.length !== 1 || game.unoWindow?.playerId !== playerId) {
+    throw new Error("UNO můžeš zahlásit pouze bezprostředně po zahrání karty, když ti zbývá jedna.");
+  }
   player.saidUno = true;
+  game.unoWindow = null;
+}
+
+export function catchUno(game, playerId) {
+  const pending = game.unoWindow;
+  const offender = game.players.find((player) => player.id === pending?.playerId);
+  const catcher = game.players.find((player) => player.id === playerId);
+  const activeTargetId = game.pendingWild4?.targetId ?? game.players[game.turn]?.id;
+  if (!pending || !offender || !catcher || catcher.id === offender.id ||
+      activeTargetId !== pending.catchBeforePlayerId || offender.hand.length !== 1) {
+    throw new Error("Teď už nikoho za nezahlášení UNO chytit nemůžeš.");
+  }
+  drawCards(game, offender, 2);
+  offender.saidUno = false;
+  game.unoWindow = null;
 }
 
 export function challengeWild4(game, playerId) {
@@ -241,6 +265,7 @@ export function publicState(game, viewerId) {
     phase: game.phase,
     pendingWild4: game.pendingWild4 ? { targetId: game.pendingWild4.targetId } : null,
     drawnCardId: game.drawnCardId,
+    unoPending: game.unoWindow ? { ...game.unoWindow } : null,
     winnerId: game.winnerId ?? null,
     pointsAwarded: game.pointsAwarded ?? 0,
     round: game.round
