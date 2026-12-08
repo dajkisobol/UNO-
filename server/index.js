@@ -110,10 +110,7 @@ wss.on("connection", (socket) => {
       }
 
       if (!room.game) throw new Error("Hra ještě nezačala.");
-      if (msg.type !== "catch" && msg.type !== "uno" &&
-          room.game.unoWindow?.catchBeforePlayerId === player.id) {
-        room.game.unoWindow = null;
-      }
+      const pendingUnoWindow = room.game.unoWindow;
       if (msg.type === "play") playCard(room.game, player.id, msg.cardId, msg.color);
       else if (msg.type === "draw") drawOne(room.game, player.id);
       else if (msg.type === "pass") passAfterDraw(room.game, player.id);
@@ -122,6 +119,11 @@ wss.on("connection", (socket) => {
       else if (msg.type === "challenge") challengeWild4(room.game, player.id);
       else if (msg.type === "accept") acceptWild4(room.game, player.id);
       else throw new Error("Neznámý typ akce.");
+      if (msg.type !== "catch" && msg.type !== "uno" &&
+          pendingUnoWindow?.catchBeforePlayerId === player.id &&
+          room.game.unoWindow === pendingUnoWindow) {
+        room.game.unoWindow = null;
+      }
       broadcastGame(room);
     } catch (error) {
       fail(socket, error.message || "Akci se nepodařilo provést.");
