@@ -1,22 +1,24 @@
+import { randomUUID } from "node:crypto";
+
 const COLORS = ["red", "yellow", "green", "blue"];
 const ACTIONS = ["skip", "reverse", "draw2"];
 
 export function createDeck(random = Math.random) {
   const deck = [];
   for (const color of COLORS) {
-    deck.push({ id: crypto.randomUUID(), color, value: "0" });
+    deck.push({ id: randomUUID(), color, value: "0" });
     for (let n = 1; n <= 9; n++) {
-      deck.push({ id: crypto.randomUUID(), color, value: String(n) });
-      deck.push({ id: crypto.randomUUID(), color, value: String(n) });
+      deck.push({ id: randomUUID(), color, value: String(n) });
+      deck.push({ id: randomUUID(), color, value: String(n) });
     }
     for (const value of ACTIONS) {
-      deck.push({ id: crypto.randomUUID(), color, value });
-      deck.push({ id: crypto.randomUUID(), color, value });
+      deck.push({ id: randomUUID(), color, value });
+      deck.push({ id: randomUUID(), color, value });
     }
   }
   for (let i = 0; i < 4; i++) {
-    deck.push({ id: crypto.randomUUID(), color: "wild", value: "wild" });
-    deck.push({ id: crypto.randomUUID(), color: "wild", value: "wild4" });
+    deck.push({ id: randomUUID(), color: "wild", value: "wild" });
+    deck.push({ id: randomUUID(), color: "wild", value: "wild4" });
   }
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -196,6 +198,7 @@ export function challengeWild4(game, playerId) {
   }
   game.pendingWild4 = null;
   game.phase = "playing";
+  finishIfEmpty(game, offender);
 }
 
 export function acceptWild4(game, playerId) {
@@ -207,6 +210,7 @@ export function acceptWild4(game, playerId) {
   game.turn = nextIndex(game);
   game.pendingWild4 = null;
   game.phase = "playing";
+  finishIfEmpty(game, game.players.find((player) => player.id === pending.playerId));
 }
 
 export function publicState(game, viewerId) {
