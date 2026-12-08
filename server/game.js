@@ -80,10 +80,10 @@ export function startGame(players) {
   game.discardPile.push(first);
   game.activeColor = first.color === "wild" ? COLORS[Math.floor(Math.random() * COLORS.length)] : first.color;
   if (first.value === "draw2") {
-    drawCards(game, game.players[1], 2);
-    game.turn = game.players.length > 2 ? 2 : 0;
+    drawCards(game, game.players[0], 2);
+    game.turn = 1;
   }
-  if (first.value === "skip") game.turn = game.players.length > 2 ? 2 : 0;
+  if (first.value === "skip") game.turn = 1;
   if (first.value === "reverse") {
     game.direction = -1;
     game.turn = game.players.length === 2 ? 0 : game.players.length - 1;
