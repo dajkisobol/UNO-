@@ -198,7 +198,7 @@ export function challengeWild4(game, playerId) {
   const challenger = game.players.find((player) => player.id === playerId);
   if (pending.illegal) {
     drawCards(game, offender, 4);
-    game.turn = game.players.indexOf(offender);
+    game.turn = game.players.indexOf(challenger);
   } else {
     drawCards(game, challenger, 6);
     game.turn = nextIndex(game, game.players.indexOf(challenger));
@@ -212,12 +212,15 @@ export function acceptWild4(game, playerId) {
   if (game.phase !== "challenge" || game.pendingWild4?.targetId !== playerId) {
     throw new Error("Tuto kartu teď nemůžeš přijmout.");
   }
-  const target = game.players.find((player) => player.id === playerId);
+  const pending = game.pendingWild4;
+  const targetIndex = game.players.findIndex((player) => player.id === playerId);
+  const target = game.players[targetIndex];
+  const offender = game.players.find((player) => player.id === pending.playerId);
   drawCards(game, target, 4);
-  game.turn = nextIndex(game);
+  game.turn = nextIndex(game, targetIndex);
   game.pendingWild4 = null;
   game.phase = "playing";
-  finishIfEmpty(game, game.players.find((player) => player.id === pending.playerId));
+  finishIfEmpty(game, offender);
 }
 
 export function publicState(game, viewerId) {
