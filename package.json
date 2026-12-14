@@ -1,0 +1,17 @@
+{
+  "name": "uno-card-table",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Original 3D multiplayer card-table game using classic UNO rules",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
