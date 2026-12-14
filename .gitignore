@@ -1,0 +1,9 @@
+node_modules/
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/Obj/
+unity/UserSettings/
+public/unity/
+unity/Assets/Table.unity
+unity/Assets/Table.unity.meta

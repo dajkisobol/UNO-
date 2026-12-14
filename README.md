@@ -1,16 +1,8 @@
-# UNO — The Card Table
+# UNO · Noční stůl
 
-Browserová 3D karetní hra UNO s online multiplayerem pro 2–4 hráče. Klient používá Three.js (načítaný z CDN), server je autoritou pro pravidla, karty i tahy.
+Česká webová hra pro 2–10 hráčů. Vytvoř místnost, pošli ostatním šestimístný kód a spusť hru. Server přes WebSocket ověřuje tahy a každému klientovi posílá jeho vlastní karty. Výsledek výzvy proti +4 a odkryté karty dostává pouze vyzyvatel.
 
-## Stav projektu
-
-- 3D stůl a 3D karty v prohlížeči.
-- Čekárna, vytvoření místnosti, připojení šestimístným kódem a spuštění hry.
-- WebSocket komunikace a oddělený soukromý stav ruky pro každého hráče.
-- Základní engine klasického UNO a automatické testy pravidel.
-- Projekt je stále ve vývoji; před veřejným vydáním je potřeba dokončit a otestovat UNO penalizaci/časové okno, znovupřipojení hráče, bezpečnost a kompletní UX.
-
-## Spuštění lokálně
+## Spuštění webu
 
 Vyžaduje Node.js 20 nebo novější.
 
@@ -20,33 +12,32 @@ npm test
 npm start
 ```
 
-Otevři http://localhost:3001. Server poskytuje webovou aplikaci na `/`, health check na `/health` a WebSocket na stejném hostu. Pro lokální multiplayer otevři stránku ve dvou až čtyřech oknech/prohlížečích.
+Otevři <http://localhost:3001> a pro místní multiplayer připoj dalšího hráče ze samostatné karty nebo okna. Webový 3D stůl funguje i bez exportu z Unity. Po přidání sestavení server automaticky zobrazí Unity scénu. Karty a akce zůstávají dostupné přes HTML ovládací prvky.
 
-## Multiplayer protokol
+Při výpadku spojení se otevřená karta snaží obnovit své místo v rozehrané hře. Pokud odejdou všichni hráči, server místnost drží 15 minut. Restart serveru rozehrané místnosti vymaže.
 
-- `{ "type": "create", "name": "Jméno" }`
-- `{ "type": "join", "code": "ABC123", "name": "Jméno" }`
-- `{ "type": "start" }`
-- `{ "type": "play", "cardId": "…", "color": "red" }`
-- `{ "type": "draw" }`, `{ "type": "pass" }`, `{ "type": "uno" }`, `{ "type": "catch" }`
-- `{ "type": "challenge" }` nebo `{ "type": "accept" }`
+## Unity 6 a export pro web
 
-Server nikdy neposílá hráči karty ostatních hráčů. Klient posílá pouze požadovanou akci; server ověřuje, zda je legální.
+1. V Unity Hub nainstaluj Unity **6000.0.58f2** s modulem Web Build Support a otevři složku `unity/`.
+2. Přes **Noční stůl → Otevřít scénu** zapni scénu a v režimu Play prohlédni 3D stůl s ukázkovými kartami.
+3. Přes **Noční stůl → Sestavit webový klient** vyexportuj Web build. Export vytvoří soubory v `public/unity/`, které server nabízí na `/unity/`. Spusť Node a otevři jeho adresu pro skutečnou hru.
+4. Pro spuštění na hostingu zabal hotový export z `public/unity/` spolu s Node serverem. Na běžné Node instalaci se Unity webový export sám nevytváří.
 
-## Nasazení online
+Stejné sestavení lze spustit v již aktivovaném Editoru z příkazové řádky:
 
-Nejjednodušší je nasadit celý Node.js projekt jako jednu službu na hosting, který podporuje dlouho běžící Node.js procesy a WebSockety (například Render, Railway nebo Fly.io):
+```bash
+Unity -batchmode -quit -projectPath "$PWD/unity" -buildTarget WebGL -executeMethod TableBuild.BuildWeb -logFile -
+```
 
-1. Připoj GitHub repozitář.
-2. Build command: `npm install`.
-3. Start command: `npm start`.
-4. Použij Node.js 20+; hosting předá port přes proměnnou `PORT`.
-5. Otevři veřejnou HTTPS adresu služby. Klient se připojí k WebSocketu na stejném hostu.
-
-GitHub Pages umí hostovat pouze statický klient. Samotné GitHub Pages multiplayer server nespustí; pokud chceš Pages používat pro klienta odděleně, musí se klient doplnit o adresu samostatně nasazeného WebSocket serveru.
+Unity vykresluje geometrii a osvětlení stolu, balíčky, karty, animaci rozdávání i zvýraznění interaktivních karet. Web předává aktuální stav přes `CardTable.ApplyBoard`. Unity vrací výběr karty nebo líznutí přes `TableBridge.jslib`. Pravidla zůstávají na serveru.
 
 ## Pravidla
 
-Výchozí režim je klasické UNO: balíček 108 karet, 7 karet na hráče, bez skládání +2/+4. Wild Draw Four lze napadnout. Hráč s jednou kartou může zahlásit UNO; ostatní ho mohou před začátkem následujícího tahu chytit a přinutit dobrat dvě karty. Pravidla jsou zamýšlena podle oficiálního návodu Mattelu pro balíček W2085; edice a případné odlišnosti je potřeba uvést v nastavení.
+Hrajeme standardní bodovanou variantu s balíčkem 108 karet. Kola začínají se sedmi kartami a partie končí při dosažení 500 bodů. Platí zahajovací efekty akčních karet, volitelný tah z dobíracího balíčku, výzva proti +4 a postih za neohlášené UNO. Karty +2 a +4 se neskládají. V duelu funguje změna směru jako Stop.
 
-Oficiální návod: https://service.mattel.com/instruction_sheets/W2085-UNO.pdf
+- [Klasická pravidla Mattel W2085](https://service.mattel.com/instruction_sheets/W2085.pdf)
+- [Pravidla duelu Mattel 42001](https://service.mattel.com/instruction_sheets/42001.pdf#page=4)
+
+## Nasazení
+
+Hosting musí podporovat trvale běžící Node server a WebSocket na stejné adrese. Render konfiguraci poskytuje `render.yaml`. GitHub Pages slouží pouze ke statickému hostování a pro tento multiplayer nemůže nahradit Node server.

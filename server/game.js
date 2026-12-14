@@ -48,27 +48,45 @@ function drawCards(game, player, count) {
     if (!game.drawPile.length) break;
     const card = game.drawPile.pop();
     player.hand.push(card);
+    player.saidUno = false;
     drawn.push(card);
   }
   return drawn;
 }
 
-export function startGame(players) {
-  if (players.length < 2 || players.length > 4) {
-    throw new Error("Hra potřebuje 2 až 4 hráče.");
+export const MAX_PLAYERS = 10;
+export const MATCH_POINTS = 500;
+
+function chooseDealer(count) {
+  const deck = createDeck();
+  let tied = Array.from({ length: count }, (_, index) => index);
+  while (tied.length > 1) {
+    if (deck.length < tied.length) deck.push(...createDeck());
+    const ranks = tied.map(() => Number(deck.pop().value) || 0);
+    const highest = Math.max(...ranks);
+    tied = tied.filter((_, index) => ranks[index] === highest);
   }
+  return tied[0];
+}
+
+export function startGame(players, previous) {
+  if (players.length < 2 || players.length > MAX_PLAYERS) {
+    throw new Error("Hra potřebuje 2 až 10 hráčů.");
+  }
+  const dealer = previous ? (previous.dealer + 1) % players.length : chooseDealer(players.length);
   const game = {
     players: players.map((player) => ({ id: player.id, name: player.name, hand: [], score: player.score ?? 0, saidUno: false })),
     drawPile: createDeck(),
     discardPile: [],
-    turn: 0,
+    dealer,
+    turn: (dealer + 1) % players.length,
     direction: 1,
     activeColor: null,
     phase: "playing",
     pendingWild4: null,
     drawnCardId: null,
     unoWindow: null,
-    round: 1
+    round: (previous?.round ?? 0) + 1
   };
   for (const player of game.players) {
     player.hand = game.drawPile.splice(-7);
@@ -79,17 +97,33 @@ export function startGame(players) {
     first = game.drawPile.pop();
   }
   game.discardPile.push(first);
-  game.activeColor = first.color === "wild" ? COLORS[Math.floor(Math.random() * COLORS.length)] : first.color;
+  game.activeColor = first.color === "wild" ? null : first.color;
+  if (first.value === "wild") game.phase = "opening-color";
   if (first.value === "draw2") {
-    drawCards(game, game.players[0], 2);
-    game.turn = 1;
+    drawCards(game, game.players[game.turn], 2);
+    game.turn = nextIndex(game);
   }
-  if (first.value === "skip") game.turn = 1;
+  if (first.value === "skip") game.turn = nextIndex(game);
   if (first.value === "reverse") {
     game.direction = -1;
-    game.turn = game.players.length === 2 ? 0 : game.players.length - 1;
+    game.turn = dealer;
   }
   return game;
+}
+
+export function chooseOpeningColor(game, playerId, color) {
+  if (game.phase !== "opening-color" || game.players[game.turn].id !== playerId) {
+    throw new Error("Úvodní barvu teď nevybíráš.");
+  }
+  if (!COLORS.includes(color)) throw new Error("Vyber platnou barvu.");
+  game.activeColor = color;
+  game.phase = "playing";
+}
+
+export function nextRound(game) {
+  if (game.phase !== "finished") throw new Error("Kolo ještě neskončilo.");
+  if (game.matchWinnerId) return startGame(game.players.map(({ id, name }) => ({ id, name })));
+  return startGame(game.players, game);
 }
 
 export function canPlay(game, player, card) {
@@ -117,10 +151,11 @@ function finishIfEmpty(game, player) {
     .flatMap((other) => other.hand)
     .reduce((sum, card) => sum + scoreCard(card), 0);
   player.score += game.pointsAwarded;
+  if (player.score >= MATCH_POINTS) game.matchWinnerId = player.id;
   return true;
 }
 
-export function playCard(game, playerId, cardId, chosenColor) {
+export function playCard(game, playerId, cardId, chosenColor, declareUno = false) {
   if (game.phase !== "playing") throw new Error("Hra právě nepřijímá tahy.");
   const player = game.players[game.turn];
   if (!player || player.id !== playerId) throw new Error("Teď nejsi na tahu.");
@@ -128,14 +163,14 @@ export function playCard(game, playerId, cardId, chosenColor) {
   if (index < 0) throw new Error("Tuto kartu nemáš v ruce.");
   const card = player.hand[index];
   if (game.drawnCardId && game.drawnCardId !== card.id) throw new Error("Po dobrání můžeš zahrát pouze právě dobranou kartu.");
-  if (!canPlay(game, player, card)) throw new Error("Tuto kartu teď nelze zahrát.");
+  if (card.value !== "wild4" && !canPlay(game, player, card)) throw new Error("Tuto kartu teď nelze zahrát.");
   if ((card.value === "wild" || card.value === "wild4") && !COLORS.includes(chosenColor)) {
     throw new Error("Vyber platnou barvu.");
   }
 
   const previousColor = game.activeColor;
   player.hand.splice(index, 1);
-  player.saidUno = false;
+  player.saidUno = declareUno === true && player.hand.length === 1;
   game.discardPile.push(card);
   game.activeColor = card.color === "wild" ? chosenColor : card.color;
   game.drawnCardId = null;
@@ -144,11 +179,11 @@ export function playCard(game, playerId, cardId, chosenColor) {
     game.pendingWild4 = {
       playerId,
       targetId: game.players[nextIndex(game)].id,
-      previousColor,
+      handAtPlay: [...player.hand],
       illegal: player.hand.some((held) => held.color === previousColor)
     };
     game.phase = "challenge";
-    if (player.hand.length === 1) {
+    if (player.hand.length === 1 && !player.saidUno) {
       game.unoWindow = { playerId, catchBeforePlayerId: game.pendingWild4.targetId };
     }
     return { type: "wild4", targetId: game.pendingWild4.targetId };
@@ -161,11 +196,11 @@ export function playCard(game, playerId, cardId, chosenColor) {
     game.turn = nextIndex(game, game.turn, 2);
   } else if (card.value === "reverse") {
     game.direction *= -1;
-    game.turn = nextIndex(game);
+    game.turn = nextIndex(game, game.turn, game.players.length === 2 ? 2 : 1);
   } else {
     game.turn = nextIndex(game);
   }
-  if (player.hand.length === 1) {
+  if (player.hand.length === 1 && !player.saidUno) {
     game.unoWindow = { playerId, catchBeforePlayerId: game.players[game.turn]?.id };
   }
   finishIfEmpty(game, player);
@@ -178,8 +213,8 @@ export function drawOne(game, playerId) {
   if (!player || player.id !== playerId) throw new Error("Teď nejsi na tahu.");
   if (game.drawnCardId) throw new Error("V tomto tahu už jsi lízl kartu.");
   const card = drawCards(game, player, 1)[0];
-  if (!card) throw new Error("Dobírací balíček je prázdný.");
-  game.drawnCardId = card.id;
+  if (card && (card.value === "wild4" || canPlay(game, player, card))) game.drawnCardId = card.id;
+  else game.turn = nextIndex(game);
   return card;
 }
 
@@ -230,6 +265,7 @@ export function challengeWild4(game, playerId) {
   game.pendingWild4 = null;
   game.phase = "playing";
   finishIfEmpty(game, offender);
+  return { illegal: pending.illegal, hand: pending.handAtPlay.map(({ color, value }) => ({ color, value })) };
 }
 
 export function acceptWild4(game, playerId) {
@@ -260,14 +296,15 @@ export function publicState(game, viewerId) {
     topCard: game.discardPile.at(-1),
     activeColor: game.activeColor,
     drawCount: game.drawPile.length,
-    turnPlayerId: game.players[game.turn]?.id,
+    turnPlayerId: game.pendingWild4?.targetId ?? game.players[game.turn]?.id,
     direction: game.direction,
     phase: game.phase,
     pendingWild4: game.pendingWild4 ? { targetId: game.pendingWild4.targetId } : null,
-    drawnCardId: game.drawnCardId,
+    drawnCardId: game.players[game.turn]?.id === viewerId ? game.drawnCardId : null,
     unoPending: game.unoWindow ? { ...game.unoWindow } : null,
     winnerId: game.winnerId ?? null,
     pointsAwarded: game.pointsAwarded ?? 0,
+    matchWinnerId: game.matchWinnerId ?? null,
     round: game.round
   };
 }
