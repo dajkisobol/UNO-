@@ -1,24 +1,23 @@
-import { randomUUID } from "node:crypto";
-
 const COLORS = ["red", "yellow", "green", "blue"];
 const ACTIONS = ["skip", "reverse", "draw2"];
 
 export function createDeck(random = Math.random) {
   const deck = [];
+  const add = (color, value) => deck.push({ id: String(deck.length + 1), color, value });
   for (const color of COLORS) {
-    deck.push({ id: randomUUID(), color, value: "0" });
+    add(color, "0");
     for (let n = 1; n <= 9; n++) {
-      deck.push({ id: randomUUID(), color, value: String(n) });
-      deck.push({ id: randomUUID(), color, value: String(n) });
+      add(color, String(n));
+      add(color, String(n));
     }
     for (const value of ACTIONS) {
-      deck.push({ id: randomUUID(), color, value });
-      deck.push({ id: randomUUID(), color, value });
+      add(color, value);
+      add(color, value);
     }
   }
   for (let i = 0; i < 4; i++) {
-    deck.push({ id: randomUUID(), color: "wild", value: "wild" });
-    deck.push({ id: randomUUID(), color: "wild", value: "wild4" });
+    add("wild", "wild");
+    add("wild", "wild4");
   }
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -86,7 +85,9 @@ export function startGame(players, previous) {
     pendingWild4: null,
     drawnCardId: null,
     unoWindow: null,
-    round: (previous?.round ?? 0) + 1
+    round: (previous?.round ?? 0) + 1,
+    revision: 0,
+    lastMove: null
   };
   for (const player of game.players) {
     player.hand = game.drawPile.splice(-7);
@@ -283,7 +284,43 @@ export function acceptWild4(game, playerId) {
   finishIfEmpty(game, offender);
 }
 
+// Shared by the server and the local practice table.
+export function applyAction(game, playerId, action) {
+  const priorWindow = game.unoWindow;
+  let result;
+  let cardValue;
+  switch (action?.type) {
+    case "play": {
+      cardValue = game.players[game.turn]?.hand.find((card) => card.id === action.cardId)?.value;
+      playCard(game, playerId, action.cardId, action.color, action.uno);
+      break;
+    }
+    case "opening-color": chooseOpeningColor(game, playerId, action.color); break;
+    case "draw": drawOne(game, playerId); break;
+    case "pass": passAfterDraw(game, playerId); break;
+    case "uno": callUno(game, playerId); break;
+    case "catch": catchUno(game, playerId); break;
+    case "challenge": result = challengeWild4(game, playerId); break;
+    case "accept": acceptWild4(game, playerId); break;
+    default: throw new Error("Neznámý typ akce.");
+  }
+  if (action.type !== "catch" && action.type !== "uno" &&
+      priorWindow?.catchBeforePlayerId === playerId && game.unoWindow === priorWindow) {
+    game.unoWindow = null;
+  }
+  game.lastMove = { playerId, type: action.type, value: cardValue, color: action.color };
+  game.revision += 1;
+  return result;
+}
+
 export function publicState(game, viewerId) {
+  const me = game.players.find((player) => player.id === viewerId);
+  const isPlaying = game.phase === "playing" && game.players[game.turn] === me;
+  const eligible = isPlaying ? me.hand.filter((card) =>
+    (!game.drawnCardId || game.drawnCardId === card.id) &&
+    (card.value === "wild4" || canPlay(game, me, card))
+  ).map((card) => card.id) : [];
+
   return {
     players: game.players.map((player) => ({
       id: player.id,
@@ -305,6 +342,9 @@ export function publicState(game, viewerId) {
     winnerId: game.winnerId ?? null,
     pointsAwarded: game.pointsAwarded ?? 0,
     matchWinnerId: game.matchWinnerId ?? null,
+    playable: eligible,
+    lastMove: game.lastMove,
+    revision: game.revision,
     round: game.round
   };
 }

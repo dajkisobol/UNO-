@@ -2,10 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
-import {
-  startGame, nextRound, chooseOpeningColor, playCard, drawOne, passAfterDraw,
-  callUno, catchUno, challengeWild4, acceptWild4, publicState, MAX_PLAYERS
-} from "./game.js";
+import { startGame, nextRound, applyAction, publicState, MAX_PLAYERS } from "../public/game.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map();
@@ -15,11 +12,7 @@ const staticRoutes = new Map([
   ["/index.html", ["../index.html", "text/html"]],
   ["/client.js", ["../public/client.js", "text/javascript"]],
   ["/table.css", ["../public/table.css", "text/css"]],
-  ["/unity/ready.json", ["../public/unity/ready.json", "application/json"]],
-  ["/unity/Build/Table.loader.js", ["../public/unity/Build/Table.loader.js", "text/javascript"]],
-  ["/unity/Build/Table.framework.js", ["../public/unity/Build/Table.framework.js", "text/javascript"]],
-  ["/unity/Build/Table.data", ["../public/unity/Build/Table.data", "application/octet-stream"]],
-  ["/unity/Build/Table.wasm", ["../public/unity/Build/Table.wasm", "application/wasm"]]
+  ["/game.js", ["../public/game.js", "text/javascript"]]
 ]);
 
 const server = createServer(async (req, res) => {
@@ -121,26 +114,8 @@ wss.on("connection", (socket) => {
 
       const game = room.game;
       if (!game) throw new Error("Hra ještě nezačala.");
-      const pendingUno = game.unoWindow;
-      switch (msg?.type) {
-        case "play": playCard(game, player.id, msg.cardId, msg.color, msg.uno); break;
-        case "opening-color": chooseOpeningColor(game, player.id, msg.color); break;
-        case "draw": drawOne(game, player.id); break;
-        case "pass": passAfterDraw(game, player.id); break;
-        case "uno": callUno(game, player.id); break;
-        case "catch": catchUno(game, player.id); break;
-        case "challenge": {
-          const result = challengeWild4(game, player.id);
-          send(socket, "challenge-result", result);
-          break;
-        }
-        case "accept": acceptWild4(game, player.id); break;
-        default: throw new Error("Neznámý typ akce.");
-      }
-      if (msg.type !== "catch" && msg.type !== "uno" &&
-          pendingUno?.catchBeforePlayerId === player.id && game.unoWindow === pendingUno) {
-        game.unoWindow = null;
-      }
+      const outcome = applyAction(game, player.id, msg);
+      if (outcome) send(socket, "challenge-result", outcome);
       broadcastGame(room);
     } catch (error) {
       send(socket, "error", { message: error instanceof SyntaxError ? "Neplatná zpráva." : error.message });

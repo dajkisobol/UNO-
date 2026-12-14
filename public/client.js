@@ -8,7 +8,6 @@ let socket;
 let room;
 let playerId;
 let game;
-let unity;
 let waitingForResume = false;
 let reconnectDelay = 600;
 let previousTopId;
@@ -241,59 +240,6 @@ function renderGame() {
     card.textContent = symbols[game.topCard.value] ?? game.topCard.value;
     $("discard").replaceChildren(card);
   }
-  unity?.SendMessage("CardTable", "ApplyBoard", JSON.stringify({
-    hand, topCard: game.topCard, drawCount: game.drawCount, canDraw,
-    opponents: game.players.filter((player) => player.id !== playerId).map((player) => ({
-      count: player.cardCount, active: player.id === turn?.id && !finished
-    })),
-    activeColor: currentColor,
-    reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches
-  }));
-}
-
-window.unoUnityAction = (action) => {
-  if (!game) return;
-  if (action === "draw" && !$("draw").disabled) send("draw");
-  if (action.startsWith("card:")) play(game.players.find((player) => player.id === playerId)?.hand.find((card) => card.id === action.slice(5)));
-};
-
-async function loadUnity() {
-  try {
-    const base = "./unity";
-    const ready = await fetch(base + "/ready.json");
-    if (!ready.ok) return;
-    if (!(await ready.json()).ready) return;
-    const canvas = $("unity-canvas");
-    const build = base + "/Build/Table";
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = build + ".loader.js";
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-    canvas.hidden = false;
-    unity = await window.createUnityInstance(canvas, {
-      dataUrl: build + ".data",
-      frameworkUrl: build + ".framework.js",
-      codeUrl: build + ".wasm",
-      companyName: "Noční stůl",
-      productName: "Noční stůl",
-      productVersion: "1.0",
-      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
-      showBanner: (message, type) => { if (type === "error") console.error(message); }
-    });
-    $("engine").hidden = false;
-    canvas.classList.add("ready");
-    $("scene").hidden = true;
-    if (game) renderGame();
-  } catch (error) {
-    $("unity-canvas").hidden = true;
-    $("scene").hidden = false;
-    $("engine").hidden = true;
-    unity = undefined;
-    console.warn("Unity 3D initialization failed.", error);
-  }
 }
 
 $("create-form").onsubmit = (event) => {
@@ -333,4 +279,3 @@ for (const [color, label] of Object.entries(colors)) {
 }
 syncControls();
 connect();
-loadUnity();

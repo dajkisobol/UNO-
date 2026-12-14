@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState, acceptWild4, challengeWild4, callUno, catchUno, chooseOpeningColor, nextRound } from "./game.js";
+import { startGame, canPlay, drawOne, passAfterDraw, playCard, publicState, acceptWild4, challengeWild4, callUno, catchUno, chooseOpeningColor, nextRound, applyAction } from "../public/game.js";
 
 function fixture() {
   const game = startGame([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
@@ -185,4 +185,25 @@ test("the classic deck supports ten seats", () => {
   const game = startGame(players);
   assert.equal(game.players.length, 10);
   assert.ok(game.players.every((player) => player.hand.length >= 7));
+});
+
+test("only the viewer's cards and playable IDs appear in their state", () => {
+  const game = fixture();
+  const a = publicState(game, "a");
+  const b = publicState(game, "b");
+  assert.deepEqual(a.playable, ["red6", "blue5", "wild"]);
+  assert.deepEqual(b.playable, []);
+  assert.equal(b.players[0].hand, undefined);
+});
+
+test("a missed UNO window closes on the next accepted action", () => {
+  const game = fixture();
+  game.players[0].hand.length = 2;
+  applyAction(game, "a", { type: "play", cardId: "red6" });
+  assert.throws(() => applyAction(game, "b", { type: "play", cardId: "invalid" }));
+  assert.equal(game.unoWindow.playerId, "a");
+  assert.equal(game.revision, 1);
+  applyAction(game, "b", { type: "draw" });
+  assert.equal(game.unoWindow, null);
+  assert.equal(game.revision, 2);
 });
