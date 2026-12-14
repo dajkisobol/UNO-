@@ -118,10 +118,16 @@ h1, h2, p { margin: 0; }
 .hand-view { position: relative; }
 .hand-scroll { position: relative; overflow: auto hidden; padding: 23px 15px 19px; scrollbar-color: #b77459 #1e2235; }
 .hand { --card: clamp(57px, 10.1vw, 111px); --step: clamp(31px, 6.2vw, 65px); position: relative; width: calc(var(--card) + max(0, var(--n, 1) - 1) * var(--step) + 10px); height: calc(var(--card) * 1.45 + 32px); margin-inline: auto; }
-.hand .card { position: absolute; top: calc(3px + var(--curve) * 1px); left: calc(5px + var(--index) * var(--step)); width: var(--card); rotate: calc(var(--angle) * 1deg); transform-origin: 50% 90%; transition: translate .15s, rotate .16s, filter .12s; }
-.hand .card:disabled { opacity: 1; filter: saturate(.62) brightness(.77); pointer-events: none; }
-.hand .card:enabled:hover, .hand .card:focus-visible { z-index: 2; translate: 0 -18px; rotate: 0deg; }
-.hand .card.drawn { outline: 3px solid #fdd793; outline-offset: -5px; }
+.card-hit {
+  position: absolute; top: calc(3px + var(--curve) * 1px); left: calc(5px + var(--index) * var(--step));
+  width: var(--card); aspect-ratio: .69; display: block; padding: 0; border: 0; border-radius: 12px; background: transparent;
+}
+.card-hit .card { width: 100%; rotate: calc(var(--angle) * 1deg); transform-origin: 50% 90%; pointer-events: none; transition: translate .15s, rotate .16s; }
+.card-hit:disabled { opacity: 1; filter: saturate(.62) brightness(.77); pointer-events: none; }
+.card-hit:enabled:hover, .card-hit:focus-visible { z-index: 2; }
+.card-hit:enabled:hover .card, .card-hit:focus-visible .card { translate: 0 -12px; rotate: 0deg; }
+.card-hit.drawn .card { outline: 3px solid #fdd793; outline-offset: -5px; }
+
 .grip { position: absolute; z-index: 3; bottom: -22px; pointer-events: none; width: clamp(48px, 10%, 116px); height: clamp(56px, 8vw, 93px); border-radius: 35% 50% 8% 15%; background: linear-gradient(128deg, #b97856, #96573f 62%, #583b42); box-shadow: 5px 5px 13px #13101e78, inset 3px 4px 8px #fbc19640; }
 .grip::before { content: ''; position: absolute; top: -20px; right: 6px; width: 46%; height: 62%; rotate: 29deg; border-radius: 48%; background: linear-gradient(#d69670, #b57150); box-shadow: inset 3px 2px 5px #ffffff38; }
 .grip i { position: absolute; inset: 70% -14% -13% -13%; background: linear-gradient(120deg, #404966, #1d273d); border-radius: 10px 10px 0 0; }

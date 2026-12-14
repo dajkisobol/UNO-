@@ -107,11 +107,18 @@ function receive(message) {
       break;
     }
     case "challenge-result": challenge = message; break;
+    case "round-abandoned":
+      resetBoard();
+      room.status = "lobby";
+      tell(message.name + " opustil/a partii. Můžeš rozdat novou.");
+      break;
+    case "left":
     case "resume-failed":
       session(null);
-      room = game = playerId = undefined;
+      room = playerId = undefined;
+      resetBoard();
       online = true;
-      tell("Původní místo ve hře vypršelo.");
+      if (message.type === "resume-failed") tell("Původní místo ve hře vypršelo.");
       break;
     case "error":
       tell(message.message);
@@ -132,23 +139,25 @@ function describe(card) {
 }
 
 function makeCard(card, action) {
-  const element = document.createElement(action ? "button" : "div");
+  const face = document.createElement("div");
   const symbol = symbols[card.value] ?? card.value;
-  element.className = "card";
-  element.dataset.color = card.color;
-  if (action) {
-    element.type = "button";
-    element.dataset.card = card.id;
-    element.setAttribute("aria-label", describe(card));
-    element.onclick = action;
-  }
+  face.className = "card";
+  face.dataset.color = card.color;
+  face.setAttribute("aria-hidden", "true");
   const corner = document.createElement("small");
   const center = document.createElement("span");
   corner.textContent = center.textContent = symbol;
-  corner.setAttribute("aria-hidden", "true");
-  center.setAttribute("aria-hidden", "true");
-  element.append(corner, center);
-  return element;
+  face.append(corner, center);
+  if (!action) return face;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "card-hit";
+  button.dataset.card = card.id;
+  button.setAttribute("aria-label", describe(card));
+  button.onclick = action;
+  button.append(face);
+  return button;
 }
 
 function show() {
@@ -168,7 +177,7 @@ function show() {
     return line;
   }));
   const host = room.hostId === playerId;
-  $("start").disabled = !online || !host || room.players.length < 2;
+  $("start").disabled = !online || !host || room.players.filter((member) => member.connected).length < 2;
   $("waiting-status").textContent = host ? "Ke startu stačí dva hráči." : "Hru spustí hostitel.";
 }
 
@@ -291,26 +300,35 @@ function play(card) {
     (color) => send("play", { cardId: card.id, color, uno }));
 }
 
+function resetBoard() {
+  game = handKey = cardKey = challenge = undefined;
+  if ($("colors").open) $("colors").close();
+  $("declare").checked = true;
+  $("seats").replaceChildren();
+  const card = document.createElement("div");
+  card.className = "card face-down";
+  card.append(Object.assign(document.createElement("span"), { textContent: "◇" }));
+  $("discard").replaceChildren(card);
+  $("top").textContent = "Odkládací balíček";
+  $("draw-count").textContent = "Dobírací balíček";
+  $("pile-button").disabled = true;
+}
+
 function exitTable() {
   if (mode === "local") {
     practice.close();
     practice = undefined;
     mode = "online";
-    room = game = playerId = handKey = cardKey = challenge = undefined;
-    $("declare").checked = true;
-    $("seats").replaceChildren();
-    const card = document.createElement("div");
-    card.className = "card face-down";
-    card.textContent = "◇";
-    $("discard").replaceChildren(card);
-    $("top").textContent = "Odkládací balíček";
-    $("draw-count").textContent = "Dobírací balíček";
+    room = playerId = undefined;
+    resetBoard();
     show();
     connect();
-    return;
+  } else if (online) {
+    send("leave");
+  } else {
+    session(null);
+    location.reload();
   }
-  session(null);
-  location.reload();
 }
 
 $("practice").hidden = false;

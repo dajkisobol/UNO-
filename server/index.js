@@ -7,6 +7,7 @@ import { startGame, nextRound, applyAction, publicState, MAX_PLAYERS } from "../
 const PORT = Number(process.env.PORT ?? 3001);
 const rooms = new Map();
 const reconnectGrace = 15 * 60 * 1000;
+const lobbyGrace = 20000;
 const staticRoutes = new Map([
   ["/", ["../index.html", "text/html"]],
   ["/index.html", ["../index.html", "text/html"]],
@@ -34,6 +35,16 @@ const server = createServer(async (req, res) => {
   }
 });
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
+const heartbeat = setInterval(() => {
+  for (const socket of wss.clients) {
+    if (!socket.isAlive) socket.terminate();
+    else {
+      socket.isAlive = false;
+      socket.ping();
+    }
+  }
+}, 25000);
+heartbeat.unref();
 
 function send(socket, type, payload = {}) {
   if (socket && socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type, ...payload }));
@@ -62,6 +73,7 @@ function broadcastGame(room) {
 
 function join(socket, room, player) {
   clearTimeout(room.expiry);
+  clearTimeout(player.expiry);
   player.socket = socket;
   socket.room = room;
   socket.player = player;
@@ -70,7 +82,17 @@ function join(socket, room, player) {
   if (room.game) send(socket, "state", { state: publicState(room.game, player.id) });
 }
 
+function removeFromLobby(room, player) {
+  clearTimeout(player.expiry);
+  room.players = room.players.filter((member) => member !== player);
+  if (!room.players.length) rooms.delete(room.code);
+  else broadcastRoom(room);
+}
+
 wss.on("connection", (socket) => {
+  socket.isAlive = true;
+  socket.on("pong", () => { socket.isAlive = true; });
+  socket.on("error", () => socket.terminate());
   socket.on("message", (raw) => {
     try {
       const msg = JSON.parse(raw.toString());
@@ -100,11 +122,29 @@ wss.on("connection", (socket) => {
 
       const { room, player } = socket;
       if (!room || player.socket !== socket) throw new Error("Nejsi v žádné místnosti.");
+      if (msg?.type === "leave") {
+        socket.room = socket.player = undefined;
+        player.socket = null;
+        send(socket, "left");
+        if (room.game) {
+          room.game = null;
+          room.players = room.players.filter((member) => member.socket);
+          for (const member of room.players) {
+            send(member.socket, "round-abandoned", { name: player.name });
+          }
+          if (room.players.length) broadcastRoom(room);
+          else rooms.delete(room.code);
+        } else removeFromLobby(room, player);
+        return;
+      }
       if (msg?.type === "start" || msg?.type === "next") {
         if (roomSnapshot(room).hostId !== player.id) throw new Error("Kolo spouští hostitel.");
         if (msg.type === "start") {
           if (room.game) throw new Error("Hra už běží.");
-          room.game = startGame(room.players);
+          const readyPlayers = room.players.filter((member) => member.socket);
+          room.game = startGame(readyPlayers);
+          for (const member of room.players) clearTimeout(member.expiry);
+          room.players = readyPlayers;
           broadcastRoom(room);
         } else {
           if (!room.game) throw new Error("Hra ještě nezačala.");
@@ -128,8 +168,8 @@ wss.on("connection", (socket) => {
     if (!room || player.socket !== socket) return;
     player.socket = null;
     if (!room.game) {
-      room.players = room.players.filter((member) => member !== player);
-      if (!room.players.length) rooms.delete(room.code);
+      player.expiry = setTimeout(() => removeFromLobby(room, player), lobbyGrace);
+      player.expiry.unref();
     } else if (room.players.every((member) => !member.socket)) {
       room.expiry = setTimeout(() => rooms.delete(room.code), reconnectGrace);
       room.expiry.unref();
