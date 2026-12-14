@@ -1,26 +1,27 @@
-# UNO — The Card Table
+# UNO · Karty na stůl
 
-Digitální klasická karetní hra UNO pro jednoho hráče proti třem počítačovým soupeřům.
+Česká karetní hra z pohledu první osoby. Vějíř karet máš před sebou, balíčky proti sobě na stole. Zvýrazněnou kartu zahraješ kliknutím, dotykem nebo klávesnicí. Kliknutí na balíček dobírá kartu.
 
-## Spuštění
-- Otevři index.html v prohlížeči, nebo zapni GitHub Pages (Settings → Pages → Source: GitHub Actions).
-- Workflow v .github/workflows/pages.yml nasazuje web automaticky při každém pushi do větve main.
+## Jak hrát
 
-## Co hra obsahuje
-- Klasický balíček 108 karet, 7 karet pro každého hráče.
-- Hraní podle barvy, čísla nebo symbolu; dobírání jedné karty.
-- Akční karty Stop, Změna směru, +2, Změna barvy a +4.
-- Pravidlo +4 včetně možnosti napadnout nelegální zahrání.
-- Hlásení UNO a trest 2 karty při zapomenutí.
-- Skórování kol až do 500 bodů.
-- Tři CPU soupeře, automatické dobírání a zamíchání odhazovacího balíčku.
-- Responzivní rozhraní s pohledem na stůl a vlastní kartou hráče.
+- **Bez instalace:** [GitHub Pages](https://dajkisobol.github.io/UNO-/) nabízí partii proti počítači, která běží přímo v prohlížeči.
+- **S kamarády:** Node.js 20+ spustí stejný web s online místnostmi pro 2–10 lidí.
+
+```bash
+npm install
+npm test
+npm start
+```
+
+Otevři <http://localhost:3001>. Jeden hráč založí místnost a pošle ostatním šestimístný kód. Pro hraní mimo místní síť nasazuj Node server na stejnou HTTPS adresu jako web. Konfigurace pro Render je v `render.yaml`.
 
 ## Pravidla
-Implementace vychází z klasického návodu Mattel. Nejsou zapnutá domácí pravidla jako skládání +2/+4.
 
-- [Oficiální pravidla UNO od Mattel (PDF)](https://service.mattel.com/instruction_sheets/W2085-Eng.pdf)
-- [Oficiální pravidla UNO – Mattel, novější vydání (PDF)](https://service.mattel.com/instruction-sheets/files/JFT29_UNO_DC_%5BEnglish_French_German_Dutch_Italian_Spanish_Portuguese%5D%20%5B7LA%5D.pdf)
+Klasická bodovaná varianta Mattel se 108 kartami, sedmi kartami na hráče a cílem 500 bodů. Začíná hráč vedle rozdávajícího a první akční karta se vyhodnotí podle svého efektu. Hra podporuje skládání podle barvy, symbolu či čísla, volitelné líznutí, výzvu proti +4, zahlášení UNO a postih za opomenutí. V duelu funguje změna směru jako Stop. Karty +2 a +4 se nesčítají.
 
-## Poznámka
-Hra je samostatná statická webová aplikace — nepotřebuje účet, databázi ani server.
+- [Klasická pravidla Mattel W2085](https://service.mattel.com/instruction_sheets/W2085.pdf)
+- [Pravidla duelu Mattel 42001](https://service.mattel.com/instruction_sheets/42001.pdf#page=4)
+
+## Struktura
+
+`public/game.js` řídí pravidla pro oba režimy. `public/practice.js` vybírá tahy počítače podle jeho vlastních karet a veřejného stavu. `server/index.js` ověřuje tahy online a každému hráči posílá pouze jeho vlastní karty. Při výpadku spojení se otevřená karta snaží obnovit své místo. Pokud odejdou všichni hráči, server místnost drží 15 minut. Restart serveru rozehrané místnosti vymaže.
