@@ -243,7 +243,7 @@ function showGame() {
     handKey = currentHand;
     const hand = $("hand");
     const oldFocus = document.activeElement?.dataset.card;
-    hand.style.setProperty("--n", cards.length);
+    hand.closest(".hand-view").style.setProperty("--n", cards.length);
     hand.replaceChildren(...cards.map((card, index) => {
       const item = makeCard(card, () => play(card));
       const position = index - (cards.length - 1) / 2;
