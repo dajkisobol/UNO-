@@ -28,7 +28,8 @@ public static class TableBuild
         PlayerSettings.productName = "Noční stůl";
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
         PlayerSettings.WebGL.dataCaching = false;
-        string build = Path.Combine(output, "Table");
+        string build = Path.GetFullPath(Path.Combine(Application.dataPath, "../Temp/UnoWebGL/Table"));
+        Directory.CreateDirectory(Path.GetDirectoryName(build));
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },

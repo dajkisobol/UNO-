@@ -56,6 +56,9 @@ public sealed class CardTable : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")]
     private static extern void SendTableAction(string action);
+
+    [DllImport("__Internal")]
+    private static extern void NotifyTableReady();
 #endif
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -78,6 +81,13 @@ public sealed class CardTable : MonoBehaviour
         ApplyBoard("{\"drawCount\":45}");
 #endif
     }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private void Start()
+    {
+        NotifyTableReady();
+    }
+#endif
 
     private void BuildRoom()
     {

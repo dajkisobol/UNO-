@@ -41,3 +41,9 @@ Hrajeme standardní bodovanou variantu s balíčkem 108 karet. Kola začínají 
 ## Nasazení
 
 Hosting musí podporovat trvale běžící Node server a WebSocket na stejné adrese. Render konfiguraci poskytuje `render.yaml`. GitHub Pages slouží pouze ke statickému hostování a pro tento multiplayer nemůže nahradit Node server.
+
+## Ověření Unity na GitHubu
+
+Workflow **Unity WebGL** sestaví stejný export v Unity, načte jej ve dvou samostatných relacích Chromium a ověří dobrání karty kliknutím na 3D balíček. Po úspěchu přiloží export jako artefakt `uno-unity-webgl`. Jeho obsah patří při nasazení do `public/unity/`.
+
+Workflow potřebuje aktivaci Unity. V repozitáři otevři **Settings → Secrets and variables → Actions** a ulož údaje podle [návodu k aktivaci GameCI](https://game.ci/docs/github/activation/). Pro Personal použij `UNITY_LICENSE`, `UNITY_EMAIL` a `UNITY_PASSWORD`. Pro Pro použij `UNITY_SERIAL`, `UNITY_EMAIL` a `UNITY_PASSWORD`. Po nastavení znovu spusť neúspěšný běh v [Actions](https://github.com/dajkisobol/UNO-/actions).

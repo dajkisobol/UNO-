@@ -273,7 +273,12 @@ async function loadUnity() {
       document.head.append(script);
     });
     canvas.hidden = false;
-    unity = await window.createUnityInstance(canvas, {
+    const readySignal = AbortSignal.timeout(60000);
+    const sceneReady = new Promise((resolve, reject) => {
+      window.addEventListener("uno:unity-ready", resolve, { once: true, signal: readySignal });
+      readySignal.addEventListener("abort", () => reject(new Error("Unity scene did not become ready.")), { once: true });
+    });
+    const [instance] = await Promise.all([window.createUnityInstance(canvas, {
       dataUrl: build + ".data",
       frameworkUrl: build + ".framework.js",
       codeUrl: build + ".wasm",
@@ -282,7 +287,8 @@ async function loadUnity() {
       productVersion: "1.0",
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
       showBanner: (message, type) => { if (type === "error") console.error(message); }
-    });
+    }), sceneReady]);
+    unity = instance;
     $("engine").hidden = false;
     canvas.classList.add("ready");
     $("scene").hidden = true;
