@@ -3,105 +3,136 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#11181a">
-  <title>UNO · Noční stůl</title>
+  <meta name="theme-color" content="#111522">
+  <title>UNO · Karty na stůl</title>
   <link rel="stylesheet" href="./table.css">
   <script type="module" src="./client.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <a class="brand" href="./"><span class="mark" aria-hidden="true">U</span> UNO <span>Noční stůl</span></a>
-      <div class="header-actions">
-        <span id="connection" role="status">Připojuji…</span>
-        <button id="rules-button" type="button">Pravidla</button>
+  <main class="app">
+    <header class="masthead">
+      <a class="wordmark" href="./" aria-label="UNO – úvod"><span class="mark" aria-hidden="true">U</span> UNO</a>
+      <div class="top-actions">
+        <span class="connection" id="connection" role="status">Připojuji…</span>
+        <button id="rules-button" class="quiet" type="button">Pravidla</button>
       </div>
     </header>
 
     <div class="layout" id="layout">
-      <section class="stage" id="stage" aria-label="Herní stůl">
-        <div class="scene" id="scene">
-          <div class="felt">
-            <div class="table-name" aria-hidden="true">NOČNÍ STŮL</div>
-            <div class="discard" id="discard" aria-hidden="true"><div class="table-card back">◇</div></div>
-            <div class="pile"><button id="pile-button" class="table-card back" aria-label="Líznout kartu" disabled>◇</button></div>
-          </div>
+      <aside class="lobby" id="lobby">
+        <h1>Karty <br>na stůl<span>.</span></h1>
+        <p>Rozdej si partii UNO a zbav se karet dřív než ostatní.</p>
+        <label for="nickname">Tvoje přezdívka</label>
+        <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="Hráč">
+        <div class="lobby-actions">
+          <button id="practice" class="accent" type="button" hidden>Hrát proti počítači <span aria-hidden="true">↗</span></button>
+          <form id="create-form"><button type="submit">Vytvořit místnost</button></form>
         </div>
-        <div id="seats" class="seats"></div>
-        <div class="stage-footer">
-          <span id="table-status">2–10 hráčů</span>
-        </div>
-      </section>
-
-      <aside class="panel" id="lobby">
-        <h1>Místo u stolu</h1>
-        <form id="create-form">
-          <label for="nickname">Přezdívka</label>
-          <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="Tvoje jméno">
-          <button class="primary" type="submit">Vytvořit místnost</button>
-        </form>
         <form id="join-form">
           <label for="room-code">Kód od kamaráda</label>
           <div class="join-row">
             <input id="room-code" maxlength="6" placeholder="ABC123" spellcheck="false" required>
-            <button type="submit">Připojit se</button>
+            <button type="submit">Připojit</button>
           </div>
         </form>
       </aside>
 
-      <aside class="panel room" id="waiting" hidden>
-        <h1>Čekárna</h1>
-        <label>Kód místnosti</label>
+      <aside class="lobby" id="waiting" hidden>
+        <h1>Čekárna<span>.</span></h1>
+        <p>Pošli kód místnosti ostatním hráčům.</p>
         <div class="room-code"><strong id="invite"></strong><button id="copy" type="button">Kopírovat</button></div>
         <ol id="waiting-players"></ol>
-        <button class="primary" id="start" type="button">Spustit hru</button>
+        <button class="accent" id="start" type="button">Rozdat karty</button>
         <p id="waiting-status"></p>
+        <button class="quiet" id="leave" type="button">Odejít z čekárny</button>
       </aside>
 
-      <aside class="panel playing" id="playing" hidden>
+      <section class="arena" id="arena" aria-label="Herní stůl">
+        <div class="room-glow" aria-hidden="true"></div>
+        <div class="arena-top">
+          <div id="seats" class="seats" aria-label="Hráči"></div>
+          <p id="table-status">Klasická hra · 108 karet</p>
+        </div>
+        <div class="table-view">
+          <div class="table-top" aria-hidden="true">
+            <div class="table-line"></div>
+          </div>
+          <div class="piles">
+            <div class="pile">
+              <button id="pile-button" class="card face-down" aria-label="Líznout kartu" disabled>
+                <span aria-hidden="true">↻</span>
+              </button>
+              <span class="pile-label" id="draw-count">Dobírací balíček</span>
+            </div>
+            <div class="pile">
+              <div id="discard" class="discard" aria-hidden="true">
+                <div class="card face-down"><span>◇</span></div>
+              </div>
+              <span class="pile-label" id="top">Odkládací balíček</span>
+            </div>
+          </div>
+        </div>
+        <div id="hand-panel" class="hand-panel" hidden>
+          <div class="hand-head">
+            <h2 id="hand-title">Tvoje karty</h2>
+            <label id="declare-wrap" hidden><input type="checkbox" id="declare" checked> Zahlásit UNO při tahu</label>
+          </div>
+          <div class="hand-view">
+            <div class="grip left" aria-hidden="true"><i></i></div>
+            <div class="grip right" aria-hidden="true"><i></i></div>
+            <div class="hand-scroll"><div class="hand" id="hand"></div></div>
+          </div>
+        </div>
+        <div class="demo" id="demo" aria-hidden="true">
+          <div class="card" data-color="blue"><small>3</small><span>3</span></div>
+          <div class="card" data-color="green"><small>8</small><span>8</span></div>
+          <div class="card" data-color="red"><small>2</small><span>2</span></div>
+          <div class="card" data-color="yellow"><small>5</small><span>5</span></div>
+        </div>
+      </section>
+
+      <aside class="dashboard" id="playing" hidden>
         <p class="round" id="round"></p>
         <h1 id="turn" aria-live="polite"></h1>
-        <div class="active-card"><span id="color-dot"></span><span id="top"></span></div>
-        <p id="direction"></p>
-        <div class="controls">
-          <button class="primary" id="draw" type="button">Líznout kartu</button>
-          <button id="pass" type="button">Ukončit tah</button>
-          <button id="uno" type="button">Zahlásit UNO</button>
-          <button id="catch" type="button" hidden>Chytit UNO (+2)</button>
-          <button id="opening" type="button" hidden>Vybrat barvu</button>
-          <button id="challenge" type="button" hidden>Napadnout +4</button>
-          <button id="accept" type="button" hidden>Přijmout +4</button>
-          <button class="primary" id="next" type="button" hidden>Další kolo</button>
+        <p class="turn-hint" id="turn-hint"></p>
+        <div class="facts">
+          <span class="color-chip"><span id="color-dot"></span><span id="active-color"></span></span>
+          <span id="direction"></span>
         </div>
+        <div class="controls">
+          <button class="accent" id="draw" type="button">Líznout kartu</button>
+          <button id="pass" type="button" hidden>Ukončit tah</button>
+          <button id="uno" type="button" hidden>Zahlásit UNO</button>
+          <button id="catch" type="button" hidden>Chytit UNO (+2)</button>
+          <button class="accent" id="opening" type="button" hidden>Vybrat barvu</button>
+          <button id="challenge" type="button" hidden>Napadnout +4</button>
+          <button class="accent" id="accept" type="button" hidden>Přijmout +4</button>
+          <button class="accent" id="next" type="button" hidden>Další kolo</button>
+        </div>
+        <p class="last-action" id="last-action"></p>
+        <section id="reveal" class="reveal" hidden aria-label="Výsledek výzvy +4">
+          <p id="reveal-summary"></p>
+          <div id="reveal-cards"></div>
+        </section>
+        <button class="quiet" id="exit" type="button">Zpět do menu</button>
       </aside>
     </div>
 
-    <section class="hand-panel" id="hand-panel" hidden>
-      <div class="hand-title">
-        <h2 id="hand-title">Tvoje karty</h2>
-        <label id="declare-wrap" hidden><input type="checkbox" id="declare" checked> Zahlásit UNO při zahrání</label>
-      </div>
-      <div class="hand" id="hand"></div>
-    </section>
     <p id="notice" role="status"></p>
-    <section id="reveal" class="reveal" hidden aria-label="Výsledek výzvy +4">
-      <p id="reveal-summary"></p>
-      <div id="reveal-cards"></div>
-    </section>
   </main>
 
   <dialog id="rules">
-    <h2>Klasická pravidla</h2>
+    <h2>Jak hrát UNO</h2>
     <p>Každý dostane sedm karet. Hraj stejnou barvu, číslo nebo symbol, případně žolíka. Když lízneš, můžeš zahrát jen právě dobranou kartu. Můžeš také tah ukončit.</p>
     <ul>
       <li><b>Stop</b> přeskočí dalšího hráče. <b>Změna směru</b> v duelu funguje jako Stop.</li>
-      <li><b>+2</b> a <b>+4</b> nelze skládat. Dotčený hráč líže a vynechá tah.</li>
+      <li><b>+2</b> a <b>+4</b> se neskládají. Dotčený hráč líže a vynechá tah.</li>
       <li><b>+4</b> smíš zahrát, jen pokud nemáš kartu aktuální barvy. Při oprávněné výzvě líže čtyři hráč, který kartu zahrál. Při neúspěšné výzvě líže vyzyvatel šest.</li>
-      <li><b>UNO</b> zahlas, když ti zbývá jedna karta. Kdo tě chytí před dalším tahem, přidá ti dvě karty.</li>
+      <li><b>UNO</b> zahlas ve chvíli, kdy ti zbývá jedna karta. Pokud tě někdo chytí před dalším tahem, lízneš dvě.</li>
       <li>Vítěz kola získá body za karty soupeřů. Partii vyhrává první hráč s alespoň 500 body.</li>
     </ul>
     <p><a href="https://service.mattel.com/instruction_sheets/W2085.pdf" target="_blank" rel="noopener">Návod Mattel W2085</a></p>
-    <form method="dialog"><button class="primary">Zavřít</button></form>
+    <form method="dialog"><button class="accent">Zavřít</button></form>
   </dialog>
   <dialog id="colors">
     <h2>Jakou barvou pokračujeme?</h2>

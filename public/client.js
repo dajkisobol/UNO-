@@ -2,244 +2,294 @@ const $ = (id) => document.getElementById(id);
 const colors = { red: "Červená", yellow: "Žlutá", green: "Zelená", blue: "Modrá", wild: "Žolík" };
 const symbols = { reverse: "⇄", skip: "⊘", draw2: "+2", wild: "✦", wild4: "+4" };
 const labels = { reverse: "Změna směru", skip: "Stop", draw2: "Lízni dvě", wild: "Žolík", wild4: "Žolík +4" };
-const SESSION = "uno-room-v2";
+const moveText = { draw: "dobírá", pass: "končí tah", uno: "hlásí UNO!", catch: "chytá neohlášené UNO",
+  challenge: "napadá +4", accept: "přijímá +4", "opening-color": "vybírá barvu" };
+const sessionKey = "uno-karty-na-stul";
 
 let socket;
+let connecting;
+let reconnectTimer;
+let online = false;
 let room;
-let playerId;
 let game;
-let waitingForResume = false;
-let reconnectDelay = 600;
-let previousTopId;
+let playerId;
+let cardKey;
+let handKey;
 let colorAction;
-let lastHandKey;
+let noticeTimer;
+let challenge;
+let mode = "online";
 
-function notify(message) {
-  $("notice").textContent = message;
+function tell(text) {
+  $("notice").textContent = text;
+  clearTimeout(noticeTimer);
+  if (text) noticeTimer = setTimeout(() => { $("notice").textContent = ""; }, 6500);
 }
 
-function savedSession() {
-  try { return JSON.parse(sessionStorage.getItem(SESSION)); }
-  catch { return null; }
+function session(value) {
+  try {
+    if (value === null) return sessionStorage.removeItem(sessionKey);
+    if (value) return sessionStorage.setItem(sessionKey, JSON.stringify(value));
+    return JSON.parse(sessionStorage.getItem(sessionKey));
+  } catch { return null; }
 }
 
-function connected() {
-  return socket?.readyState === WebSocket.OPEN && !waitingForResume;
+function syncConnection() {
+  const available = mode === "local" || online;
+  $("connection").dataset.online = String(available);
+  $("connection").textContent = mode === "local" ? "Hra s počítačem"
+    : online ? "Online" : connecting ? "Připojuji…" : "Server nepřipojen";
+  for (const id of ["create-form", "join-form"]) $(id).querySelector("button").disabled = !online;
 }
 
-function syncControls() {
-  for (const button of $("lobby").querySelectorAll("button")) button.disabled = !connected();
-  if (game) renderGame();
-  else if (room) renderRoom();
+async function connect() {
+  if (connecting || socket) return;
+  connecting = true;
+  show();
+  try {
+    const endpoint = new URL("./health", location.href);
+    const response = await fetch(endpoint, { cache: "no-store" });
+    if (!response.ok || !(await response.json()).status) return;
+    endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+    endpoint.pathname = new URL("./", location.href).pathname;
+    const connection = new WebSocket(endpoint);
+    socket = connection;
+    connection.onopen = () => {
+      const previous = session();
+      if (previous) connection.send(JSON.stringify({ type: "resume", ...previous }));
+      else {
+        online = true;
+        show();
+      }
+    };
+    connection.onmessage = ({ data }) => {
+      if (mode === "online") receive(JSON.parse(data));
+    };
+    connection.onclose = ({ code }) => {
+      if (socket !== connection) return;
+      socket = undefined;
+      online = false;
+      if (code !== 4000) reconnectTimer = setTimeout(connect, 1300);
+      else {
+        session(null);
+        tell("Místnost je otevřená v jiné kartě.");
+      }
+      show();
+    };
+  } catch {
+    // Solo play remains available when the page is hosted without a game server.
+  } finally {
+    connecting = false;
+    show();
+  }
 }
 
-function connect() {
-  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  socket = new WebSocket(protocol + "//" + location.host);
-  socket.onopen = () => {
-    reconnectDelay = 600;
-    const saved = savedSession();
-    waitingForResume = !!saved;
-    $("connection").textContent = saved ? "Obnovuji místo…" : "Připojeno";
-    if (saved) socket.send(JSON.stringify({ type: "resume", code: saved.code, token: saved.token }));
-    syncControls();
-  };
-  socket.onclose = (event) => {
-    $("connection").textContent = event.code === 4000 ? "Místo je otevřené jinde" : "Obnovuji spojení…";
-    syncControls();
-    if (event.code !== 4000) {
-      setTimeout(connect, reconnectDelay);
-      reconnectDelay = Math.min(8000, reconnectDelay * 2);
+function receive(message) {
+  switch (message.type) {
+    case "joined":
+      playerId = message.playerId;
+      room = message.room;
+      if (mode === "online") {
+        online = true;
+        session({ code: room.code, token: message.token });
+      }
+      break;
+    case "room": room = message.room; break;
+    case "state": {
+      const next = message.state;
+      if (!game || next.round !== game.round || next.topCard.id !== game.topCard.id) challenge = undefined;
+      if (game?.phase === "finished" && next.phase !== "finished") $("declare").checked = true;
+      if (game && (next.round !== game.round || next.revision !== game.revision) && $("colors").open) $("colors").close();
+      game = next;
+      break;
     }
-  };
-  socket.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
-    switch (message.type) {
-      case "joined":
-        room = message.room;
-        playerId = message.playerId;
-        try { sessionStorage.setItem(SESSION, JSON.stringify({ code: room.code, token: message.token })); } catch {}
-        waitingForResume = false;
-        $("connection").textContent = "Připojeno";
-        notify("");
-        syncControls();
-        break;
-      case "room":
-        room = message.room;
-        syncControls();
-        break;
-      case "state":
-        if (game?.round !== message.state.round || previousTopId !== message.state.topCard.id) {
-          $("reveal").hidden = true;
-        }
-        if (game?.phase === "finished" && message.state.phase !== "finished") $("declare").checked = true;
-        game = message.state;
-        renderGame();
-        break;
-      case "resume-failed":
-        try { sessionStorage.removeItem(SESSION); } catch {}
-        room = game = playerId = undefined;
-        waitingForResume = false;
-        $("connection").textContent = "Připojeno";
-        $("lobby").hidden = false;
-        $("waiting").hidden = $("playing").hidden = $("hand-panel").hidden = true;
-        $("seats").replaceChildren();
-        $("table-status").textContent = "2–10 hráčů";
-        $("layout").classList.remove("in-game");
-        notify("Tvoje předchozí místo už vypršelo.");
-        syncControls();
-        break;
-      case "challenge-result":
-        $("reveal-summary").textContent = message.illegal
-          ? "Výzva uspěla. Soupeř měl kartu původní barvy a líže čtyři."
-          : "Výzva neuspěla. Lížeš šest karet.";
-        $("reveal-cards").replaceChildren(...message.hand.map((card) => {
-          const label = document.createElement("span");
-          label.dataset.color = card.color;
-          label.textContent = describe(card);
-          return label;
-        }));
-        $("reveal").hidden = false;
-        break;
-      case "error":
-        notify(message.message);
-        break;
-    }
-  };
+    case "challenge-result": challenge = message; break;
+    case "resume-failed":
+      session(null);
+      room = game = playerId = undefined;
+      online = true;
+      tell("Původní místo ve hře vypršelo.");
+      break;
+    case "error":
+      tell(message.message);
+      break;
+  }
+  show();
 }
 
 function send(type, extra = {}) {
-  if (!connected()) return notify("Počkej na připojení k serveru.");
-  notify("");
+  if (!online || socket?.readyState !== WebSocket.OPEN) return tell("Počkej na připojení k serveru.");
   socket.send(JSON.stringify({ type, ...extra }));
 }
 
 function describe(card) {
-  return card.color === "wild" ? labels[card.value] : colors[card.color] + " · " + (labels[card.value] ?? card.value);
+  const face = labels[card.value] ?? card.value;
+  return card.color === "wild" ? face : colors[card.color] + " · " + face;
 }
 
-function showColors(action) {
-  colorAction = action;
-  if (!$("colors").open) $("colors").showModal();
+function makeCard(card, action) {
+  const element = document.createElement(action ? "button" : "div");
+  const symbol = symbols[card.value] ?? card.value;
+  element.className = "card";
+  element.dataset.color = card.color;
+  if (action) {
+    element.type = "button";
+    element.dataset.card = card.id;
+    element.setAttribute("aria-label", describe(card));
+    element.onclick = action;
+  }
+  const corner = document.createElement("small");
+  const center = document.createElement("span");
+  corner.textContent = center.textContent = symbol;
+  corner.setAttribute("aria-hidden", "true");
+  center.setAttribute("aria-hidden", "true");
+  element.append(corner, center);
+  return element;
 }
 
-function renderRoom() {
-  $("lobby").hidden = true;
-  $("waiting").hidden = room.status !== "lobby";
+function show() {
+  syncConnection();
+  $("lobby").hidden = !!room;
+  $("waiting").hidden = room?.status !== "lobby";
+  $("layout").classList.toggle("in-game", !!game);
+  $("demo").hidden = !!game;
+  $("hand-panel").hidden = $("playing").hidden = !game;
+  if (game) return showGame();
+  $("table-status").textContent = "Klasická hra · 108 karet";
+  if (!room || room.status !== "lobby") return;
   $("invite").textContent = room.code;
-  $("table-status").textContent = room.players.length + " / " + room.maxPlayers + " hráčů";
-  $("waiting-players").replaceChildren(...room.players.map((player) => {
-    const li = document.createElement("li");
-    li.textContent = player.name + (player.id === playerId ? " (ty)" : "");
-    return li;
+  $("waiting-players").replaceChildren(...room.players.map((member) => {
+    const line = document.createElement("li");
+    line.textContent = member.name + (member.id === playerId ? " (ty)" : "");
+    return line;
   }));
   const host = room.hostId === playerId;
-  $("start").disabled = !connected() || !host || room.players.length < 2;
+  $("start").disabled = !online || !host || room.players.length < 2;
   $("waiting-status").textContent = host ? "Ke startu stačí dva hráči." : "Hru spustí hostitel.";
 }
 
-function isPlayable(card) {
-  return connected() && game.phase === "playing" && game.turnPlayerId === playerId
-    && (!game.drawnCardId || game.drawnCardId === card.id)
-    && (card.color === "wild" || card.color === game.activeColor || card.value === game.topCard.value);
-}
-
-function play(card) {
-  if (!card || !isPlayable(card)) return;
+function showGame() {
   const me = game.players.find((player) => player.id === playerId);
-  const uno = me.hand.length === 2 && $("declare").checked;
-  if (card.color !== "wild") return send("play", { cardId: card.id, uno });
-  const bluff = card.value === "wild4" && me.hand.some((held) => held.color === game.activeColor);
-  $("colors").querySelector("h2").textContent = bluff
-    ? "Máš kartu platné barvy. Soupeř může +4 napadnout."
-    : "Jakou barvou pokračujeme?";
-  showColors((color) => send("play", { cardId: card.id, color, uno }));
-}
-
-function renderGame() {
-  const me = game.players.find((player) => player.id === playerId);
-  if (!me) return;
   const turn = game.players.find((player) => player.id === game.turnPlayerId);
   const winner = game.players.find((player) => player.id === game.winnerId);
+  const offlineTurn = room.players.some((member) => member.id === turn?.id && !member.connected);
   const myTurn = turn?.id === playerId;
+  const available = mode === "local" || online;
   const playing = game.phase === "playing";
   const opening = game.phase === "opening-color";
-  const challenged = game.phase === "challenge";
+  const responding = game.phase === "challenge";
   const finished = game.phase === "finished";
-  const canAct = myTurn && playing && connected();
+  const canAct = myTurn && playing && available;
   const canDraw = canAct && !game.drawnCardId;
   const myUnoWindow = game.unoPending?.playerId === playerId;
-  const currentColor = game.activeColor ?? "wild";
-  const offlineTurn = room?.players.find((player) => player.id === turn?.id)?.connected === false;
+  const activeColor = game.activeColor ?? "wild";
 
-  $("lobby").hidden = $("waiting").hidden = true;
-  $("playing").hidden = $("hand-panel").hidden = false;
-  $("layout").classList.add("in-game");
-  $("round").textContent = "Kolo " + game.round + " · hra do 500 bodů";
-  $("turn").textContent = finished
-    ? winner.name + (game.matchWinnerId ? " vyhrává partii" : " vyhrává kolo")
+  $("round").textContent = "Kolo " + game.round + " · do 500 bodů";
+  $("turn").textContent = finished ? winner.name + (game.matchWinnerId ? " vyhrává partii" : " vyhrává kolo")
     : offlineTurn ? "Čeká se na hráče " + turn.name
-    : challenged ? (myTurn ? "Rozhodni o +4" : turn.name + " rozhoduje o +4")
+    : responding ? (myTurn ? "Rozhodni o +4" : turn.name + " rozhoduje o +4")
     : opening ? (myTurn ? "Vyber úvodní barvu" : turn.name + " vybírá barvu")
     : myTurn ? "Jsi na tahu" : "Hraje " + turn.name;
+  $("turn-hint").textContent = finished ? "+" + game.pointsAwarded + " bodů za kolo"
+    : canAct ? (game.drawnCardId ? "Zahraj dobranou kartu nebo ukonči tah." : "Zahraj kartu z ruky nebo si lízni.")
+    : responding && myTurn ? "Můžeš si líznout čtyři karty nebo zahrání napadnout."
+    : "";
   $("top").textContent = describe(game.topCard);
-  $("color-dot").dataset.color = currentColor;
-  $("direction").textContent = finished ? "+" + game.pointsAwarded + " bodů za kolo"
-    : (game.activeColor ? "Barva: " + colors[currentColor] + " · " : "") + (game.direction === 1 ? "Po směru ↻" : "Proti směru ↺");
-  $("draw").disabled = $("pile-button").disabled = !canDraw;
-  $("pass").disabled = !canAct || !game.drawnCardId;
-  $("uno").disabled = !connected() || !myUnoWindow;
-  $("catch").hidden = !game.unoPending || myUnoWindow;
-  $("challenge").hidden = $("accept").hidden = !(myTurn && challenged);
-  $("opening").hidden = !(myTurn && opening);
-  $("next").hidden = !finished || room?.hostId !== playerId;
+  $("draw-count").textContent = "Balíček · " + game.drawCount;
+  $("table-status").textContent = mode === "local" ? "Tréninková partie" : "Místnost " + room.code;
+  $("color-dot").dataset.color = activeColor;
+  $("active-color").textContent = game.activeColor ? colors[activeColor] : "Barva čeká";
+  $("direction").textContent = game.direction === 1 ? "↻ Po směru" : "↺ Proti směru";
+  $("draw").hidden = !canDraw;
+  $("pile-button").disabled = !canDraw;
+  $("pass").hidden = !canAct || !game.drawnCardId;
+  $("uno").hidden = !available || !myUnoWindow;
+  $("catch").hidden = !available || !game.unoPending || myUnoWindow;
+  $("challenge").hidden = $("accept").hidden = !(available && myTurn && responding);
+  $("opening").hidden = !(available && myTurn && opening);
+  $("next").hidden = !finished || !available || room.hostId !== playerId;
   $("next").textContent = game.matchWinnerId ? "Nová partie" : "Další kolo";
-  for (const id of ["catch", "challenge", "accept", "opening", "next"]) $(id).disabled = !connected();
-  $("table-status").textContent = game.drawCount + " v balíčku · " + (room?.code ?? "");
   $("hand-title").textContent = "Tvoje karty · " + me.hand.length;
   $("declare-wrap").hidden = me.hand.length !== 2;
 
   $("seats").replaceChildren(...game.players.map((player) => {
     const seat = document.createElement("div");
-    const offline = room?.players.find((member) => member.id === player.id)?.connected === false;
+    const name = document.createElement("b");
+    const stats = document.createElement("small");
+    const offline = room.players.some((member) => member.id === player.id && !member.connected);
     seat.className = "seat" + (player.id === turn?.id && !finished ? " current" : "") + (offline ? " offline" : "");
-    seat.textContent = (player.id === playerId ? "Ty" : player.name) + " · " + player.cardCount + " k. · " +
-      player.score + " b." + (player.saidUno ? " · UNO!" : "") + (offline ? " · odpojen" : "");
+    name.textContent = player.id === playerId ? "Ty" : player.name;
+    stats.textContent = player.cardCount + " k. · " + player.score + " b." + (player.saidUno ? " · UNO!" : "") + (offline ? " · odpojen" : "");
+    seat.append(name, stats);
     return seat;
   }));
 
-  const hand = me.hand.map((card) => ({ ...card, playable: isPlayable(card) }));
-  const handKey = JSON.stringify(hand);
-  if (handKey !== lastHandKey) {
-    lastHandKey = handKey;
-    const scrollLeft = $("hand").scrollLeft;
-    const selected = document.activeElement?.dataset.card;
-    $("hand").replaceChildren(...hand.map((card) => {
-      const button = document.createElement("button");
-      const symbol = document.createElement("strong");
-      const name = document.createElement("small");
-      button.type = "button";
-      button.dataset.card = card.id;
-      button.dataset.color = card.color;
-      button.disabled = !card.playable;
-      button.setAttribute("aria-label", describe(card));
-      symbol.textContent = symbols[card.value] ?? card.value;
-      name.textContent = card.color === "wild" ? "Žolík" : colors[card.color];
-      button.append(symbol, name);
-      button.onclick = () => play(card);
-      return button;
+  const cards = me.hand;
+  const currentHand = JSON.stringify([cards, canAct ? game.playable : [], game.drawnCardId]);
+  if (currentHand !== handKey) {
+    handKey = currentHand;
+    const hand = $("hand");
+    const oldFocus = document.activeElement?.dataset.card;
+    hand.style.setProperty("--n", cards.length);
+    hand.replaceChildren(...cards.map((card, index) => {
+      const item = makeCard(card, () => play(card));
+      const position = index - (cards.length - 1) / 2;
+      item.style.setProperty("--index", index);
+      item.style.setProperty("--angle", Math.max(-14, Math.min(14, position * 4)));
+      item.style.setProperty("--curve", Math.min(23, position ** 2 * 1.65));
+      item.disabled = !canAct || !game.playable.includes(card.id);
+      if (card.id === game.drawnCardId) item.classList.add("drawn");
+      if (oldFocus === card.id && !item.disabled) queueMicrotask(() => item.focus({ preventScroll: true }));
+      return item;
     }));
-    $("hand").scrollLeft = scrollLeft;
-    if (selected) Array.from($("hand").children).find((button) => button.dataset.card === selected)?.focus({ preventScroll: true });
+    if (game.drawnCardId) {
+      const drawn = hand.lastElementChild;
+      if (drawn?.dataset.card === game.drawnCardId) drawn.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
-  if (previousTopId !== game.topCard.id) {
-    previousTopId = game.topCard.id;
-    const card = document.createElement("div");
-    card.className = "table-card";
-    card.dataset.color = game.topCard.color;
-    card.textContent = symbols[game.topCard.value] ?? game.topCard.value;
-    $("discard").replaceChildren(card);
+
+  const newCardKey = game.round + ":" + game.topCard.id + ":" + game.topCard.color + ":" + game.topCard.value;
+  if (newCardKey !== cardKey) {
+    cardKey = newCardKey;
+    $("discard").replaceChildren(makeCard(game.topCard));
   }
+
+  const move = game.lastMove;
+  const actor = move && game.players.find((player) => player.id === move.playerId);
+  $("last-action").textContent = actor ? actor.name + " " + (move.type === "play"
+    ? "hraje " + (symbols[move.value] ?? move.value) : moveText[move.type]) + "." : "";
+  $("reveal").hidden = !challenge;
+  if (challenge) {
+    $("reveal-summary").textContent = challenge.illegal
+      ? "Výzva uspěla. Soupeř měl kartu původní barvy a líže čtyři."
+      : "Výzva neuspěla. Lížeš šest karet.";
+    $("reveal-cards").replaceChildren(...challenge.hand.map((card) => {
+      const label = document.createElement("span");
+      label.dataset.color = card.color;
+      label.textContent = describe(card);
+      return label;
+    }));
+  }
+}
+
+function pickColor(title, action) {
+  colorAction = action;
+  $("colors").querySelector("h2").textContent = title;
+  if (!$("colors").open) $("colors").showModal();
+}
+
+function play(card) {
+  const uno = game.players.find((player) => player.id === playerId).hand.length === 2 && $("declare").checked;
+  if (card.color !== "wild") return send("play", { cardId: card.id, uno });
+  const held = game.players.find((player) => player.id === playerId).hand;
+  const bluff = card.value === "wild4" && held.some((other) => other.color === game.activeColor);
+  pickColor(bluff ? "Máš kartu platné barvy. Soupeř může +4 napadnout." : "Jakou barvou pokračujeme?",
+    (color) => send("play", { cardId: card.id, color, uno }));
+}
+
+function exitTable() {
+  session(null);
+  location.reload();
 }
 
 $("create-form").onsubmit = (event) => {
@@ -253,18 +303,16 @@ $("join-form").onsubmit = (event) => {
 $("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(room.code);
-    notify("Kód místnosti je zkopírovaný.");
-  } catch { notify("Kód místnosti: " + room.code); }
+    tell("Kód místnosti je zkopírovaný.");
+  } catch { tell("Kód místnosti: " + room.code); }
 };
 for (const action of ["start", "draw", "pass", "uno", "catch", "challenge", "accept", "next"]) {
   $(action).onclick = () => send(action);
 }
 $("pile-button").onclick = () => send("draw");
 $("rules-button").onclick = () => $("rules").showModal();
-$("opening").onclick = () => {
-  $("colors").querySelector("h2").textContent = "Vyber úvodní barvu";
-  showColors((color) => send("opening-color", { color }));
-};
+$("opening").onclick = () => pickColor("Vyber úvodní barvu", (color) => send("opening-color", { color }));
+$("exit").onclick = $("leave").onclick = exitTable;
 for (const [color, label] of Object.entries(colors)) {
   if (color === "wild") continue;
   const button = document.createElement("button");
@@ -277,5 +325,5 @@ for (const [color, label] of Object.entries(colors)) {
   };
   $("color-buttons").append(button);
 }
-syncControls();
+show();
 connect();
