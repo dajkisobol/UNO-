@@ -20,10 +20,14 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Prepare browser-only site
+        run: |
+          mkdir -p _site
+          cp index.html public/*.css public/*.js _site/
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
   deploy:
     environment:
       name: github-pages

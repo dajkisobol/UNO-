@@ -1,3 +1,5 @@
+import { startPractice } from "./practice.js";
+
 const $ = (id) => document.getElementById(id);
 const colors = { red: "Červená", yellow: "Žlutá", green: "Zelená", blue: "Modrá", wild: "Žolík" };
 const symbols = { reverse: "⇄", skip: "⊘", draw2: "+2", wild: "✦", wild4: "+4" };
@@ -19,6 +21,7 @@ let colorAction;
 let noticeTimer;
 let challenge;
 let mode = "online";
+let practice;
 
 function tell(text) {
   $("notice").textContent = text;
@@ -43,13 +46,13 @@ function syncConnection() {
 }
 
 async function connect() {
-  if (connecting || socket) return;
+  if (mode === "local" || connecting || socket) return;
   connecting = true;
   show();
   try {
     const endpoint = new URL("./health", location.href);
     const response = await fetch(endpoint, { cache: "no-store" });
-    if (!response.ok || !(await response.json()).status) return;
+    if (!response.ok || !(await response.json()).status || mode === "local") return;
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
     endpoint.pathname = new URL("./", location.href).pathname;
     const connection = new WebSocket(endpoint);
@@ -118,6 +121,7 @@ function receive(message) {
 }
 
 function send(type, extra = {}) {
+  if (mode === "local") return practice?.send({ type, ...extra });
   if (!online || socket?.readyState !== WebSocket.OPEN) return tell("Počkej na připojení k serveru.");
   socket.send(JSON.stringify({ type, ...extra }));
 }
@@ -288,9 +292,37 @@ function play(card) {
 }
 
 function exitTable() {
+  if (mode === "local") {
+    practice.close();
+    practice = undefined;
+    mode = "online";
+    room = game = playerId = handKey = cardKey = challenge = undefined;
+    $("declare").checked = true;
+    $("seats").replaceChildren();
+    const card = document.createElement("div");
+    card.className = "card face-down";
+    card.textContent = "◇";
+    $("discard").replaceChildren(card);
+    $("top").textContent = "Odkládací balíček";
+    $("draw-count").textContent = "Dobírací balíček";
+    show();
+    connect();
+    return;
+  }
   session(null);
   location.reload();
 }
+
+$("practice").hidden = false;
+$("practice").onclick = () => {
+  mode = "local";
+  online = false;
+  clearTimeout(reconnectTimer);
+  const oldSocket = socket;
+  socket = undefined;
+  oldSocket?.close();
+  practice = startPractice($("nickname").value, receive);
+};
 
 $("create-form").onsubmit = (event) => {
   event.preventDefault();

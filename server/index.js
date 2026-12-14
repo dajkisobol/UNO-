@@ -12,7 +12,8 @@ const staticRoutes = new Map([
   ["/index.html", ["../index.html", "text/html"]],
   ["/client.js", ["../public/client.js", "text/javascript"]],
   ["/table.css", ["../public/table.css", "text/css"]],
-  ["/game.js", ["../public/game.js", "text/javascript"]]
+  ["/game.js", ["../public/game.js", "text/javascript"]],
+  ["/practice.js", ["../public/practice.js", "text/javascript"]]
 ]);
 
 const server = createServer(async (req, res) => {
